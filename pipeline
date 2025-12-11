@@ -1,0 +1,320 @@
+list <- c("omFAP","pvatFAP","scFAP")
+i=1#1-3
+object <- readRDS(paste0(".../Mendeley_database/Source_Data_complete/Source Data II_Seurat Files/",list[i],".rds"))
+object@active.assay <- "RNA"
+object@meta.data$celltype <- list[i]
+merge_object <- object
+
+object <- merge_object
+object <- NormalizeData(object, normalization.method = "LogNormalize", scale.factor = 10000)
+object <- FindVariableFeatures(object, selection.method = "vst", nfeatures = 2000)
+all.genes <- rownames(object)
+object <- ScaleData(object, features = all.genes)
+object <- RunPCA(object, features = VariableFeatures(object = object),seed.use = 42)
+
+object <- JackStraw(object, num.replicate = 100)
+object <- ScoreJackStraw(object, dims = 1:20)
+object <- FindNeighbors(object, dims = 1:15)
+object <- FindClusters(object, resolution = 0.3)
+object <- RunUMAP(object, dims = 1:15,seed.use = 57)
+object <- RunTSNE(object, dims = 1:15,seed.use = 57) 
+FeaturePlot(object,features = c("DPP4","ICAM1","F3","EMP1"),reduction = "tsne")
+
+DimPlot(object, reduction = "umap",label = T)
+DimPlot(object, reduction = "tsne",label = T)
+DimPlot(object, reduction = "tsne",group.by = "orig.ident",label = T)
+DimPlot(object, reduction = "umap",group.by = "orig.ident",label = T)
+
+######omFAP_tsne##################
+DimPlot(omFAP, reduction = "tsne",label = T)
+
+FeaturePlot(omFAP,reduction = "tsne",features = c("EMP1","PDGFRA","PDGFRB","DPP4","ICAM1"))
+
+p <- DotPlot(omFAP, features = c("EMP1"))
+p$data[which(p$data$avg.exp.scaled),]
+
+omFAP@meta.data[,17] <- "Middle_EMP1"
+omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%c(0,3,5,7,9)),17] <- "High_EMP1"
+omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%c(1,2,8,10,12)),17] <- "Low_EMP1"
+
+VlnPlot(omFAP, features = c("EMP1","PDGFRA","PDGFRB","DPP4","ICAM1"),stack = TRUE, sort = F,flip = TRUE,pt.size = 0)
+
+omFAP@meta.data[,17] <- "Middle_EMP1"
+omFAP@meta.data[names(omFAP@assays$RNA@data["EMP1",][omFAP@assays$RNA@data["EMP1",]>=log2(3)]),17] <- "High_EMP1"
+omFAP@meta.data[names(omFAP@assays$RNA@data["EMP1",][omFAP@assays$RNA@data["EMP1",]==0]),17] <- "Low_EMP1"
+
+
+dat <- data.frame()
+
+for (i in 0:13) {
+  dat[i+1,1] <-  length(omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%i&omFAP@meta.data$V17%in%"High_EMP1"),17])/dim(omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%i),])[1]
+  dat[i+1,2] <-  i
+}
+dat[dat$V1>=0.20,2]
+# 0  3  5  8  9 10 13
+
+omFAP@meta.data[,17] <- "Low_EMP1"
+omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%c(3,8,9)),17] <- "High_EMP1_Group1"
+omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%c(0,5)),17] <- "High_EMP1_Group2"
+omFAP@meta.data[which(omFAP@meta.data$seurat_clusters%in%c(10)),17] <- "High_EMP1_Group3"
+DimPlot(omFAP,reduction = "tsne",group.by = "V17",label = T)
+DimPlot(omFAP, reduction = "tsne",label = T,group.by = "V17",cols = c("#F7C9B1","#007094","#29AB57","#A38CBD"))
+
+Idents(omFAP) <- omFAP@meta.data$V17
+marker <- FindAllMarkers(omFAP)
+marker_omFAP <- marker
+
+c("#F7C9B1","#29AB57","#007094","#A38CBD")
+
+FeaturePlot(omFAP,reduction = "tsne",features = marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group1"&marker_omFAP$avg_log2FC>1),7])
+
+DotPlot(omFAP,features=unique(c(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group1"&marker_omFAP$avg_log2FC>log2(2)),7],
+                         marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group2"&marker_omFAP$avg_log2FC>log2(2)),7],
+                         marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group3"&marker_omFAP$avg_log2FC>log2(2)),7])))+ theme(axis.text.x = element_text(angle = 90, hjust = 1))
+
+p <- DotPlot(omFAP,features = unique(c(setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group1"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group3","Low_EMP1","High_EMP1_Group2")&marker_omFAP$avg_log2FC>log2(1)),7]),
+                                       setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group2"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group3","Low_EMP1","High_EMP1_Group1")&marker_omFAP$avg_log2FC>log2(1)),7]),
+                                       setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group3"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group1","Low_EMP1","High_EMP1_Group2")&marker_omFAP$avg_log2FC>log2(1)),7]),
+                                       setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"Low_EMP1"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2","High_EMP1_Group3")&marker_omFAP$avg_log2FC>log2(1)),7])
+                                       )))+ theme(axis.text.x = element_text(angle = 90, hjust = 1))
+p <- dcast(p$data, id ~ features.plot, value.var = "avg.exp")
+rownames(p) <- p$id
+p <- p[, -1]
+p <- scale(p)
+
+
+ord <- unique(c(names(sort(p["High_EMP1_Group1",setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group1"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group3","Low_EMP1","High_EMP1_Group2")&marker_omFAP$avg_log2FC>log2(1)),7])],decreasing = T)),
+                names(sort(p["High_EMP1_Group2",setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group2"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group3","Low_EMP1","High_EMP1_Group1")&marker_omFAP$avg_log2FC>log2(1)),7])],decreasing = T)),
+                names(sort(p["High_EMP1_Group3",setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group3"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group1","Low_EMP1","High_EMP1_Group2")&marker_omFAP$avg_log2FC>log2(1)),7])],decreasing = T)),
+                names(sort(p["Low_EMP1",setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"Low_EMP1"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2","High_EMP1_Group3")&marker_omFAP$avg_log2FC>log2(1)),7])],decreasing = T))        
+))
+
+p <- p[, ord]
+bk1 <- c(seq(min(p),0,by=0.01))
+bk2 <- c(seq(0.01,max(p),by=0.01))
+col.heatmap1 <- colorRampPalette(rev(brewer.pal(n = 11, name = "RdBu")[c(6:10)]))(length(bk1))
+col.heatmap2 <- colorRampPalette(rev(brewer.pal(n = 11, name = "RdBu")[c(2:6)]))(length(bk2))
+p <- p[c("High_EMP1_Group1","High_EMP1_Group2","High_EMP1_Group3","Low_EMP1"),]
+pheatmap(p,show_colnames = F, #scale = "column",         
+         cluster_rows = F,cluster_cols = F,color = c(col.heatmap1,col.heatmap2),breaks = c(bk1,bk2),
+         legend_breaks=seq(-1.5,1.5,0.5),border_color = NA)
+
+
+clu <- list(setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group1"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group3","Low_EMP1","High_EMP1_Group2")&marker_omFAP$avg_log2FC>log2(1)),7]),
+                 setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group2"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group3","Low_EMP1","High_EMP1_Group1")&marker_omFAP$avg_log2FC>log2(1)),7]),
+                 setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"High_EMP1_Group3"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group1","Low_EMP1","High_EMP1_Group2")&marker_omFAP$avg_log2FC>log2(1)),7]),
+                 setdiff(marker_omFAP[which(marker_omFAP$cluster%in%"Low_EMP1"&marker_omFAP$avg_log2FC>log2(2)),7],marker_omFAP[which(marker_omFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2","High_EMP1_Group3")&marker_omFAP$avg_log2FC>log2(1)),7])
+)
+name <- c("High_EMP1_Group1", "High_EMP1_Group2","High_EMP1_Group3","Low_EMP1")
+for (i in 1:length(levels(marker_omFAP$cluster))) {
+  clusters <- clu[[i]] #list(c(marker_omFAP[which(marker_omFAP$avg_log2FC>log2(2)&marker_omFAP$cluster%in%levels(marker_omFAP$cluster)[i]),7]))#change cluster
+  omFAP <- AddModuleScore(object = omFAP, features = list(clusters),ctrl = 100)
+  colnames(omFAP@meta.data)[17+i] <- name[i]#levels(marker_omFAP$cluster)[i]
+}
+
+FeaturePlot(omFAP,reduction = "tsne", features = levels(marker_omFAP$cluster)[1:4],
+            cols = rev(brewer.pal(11, "Spectral")[c(1:4,8:11)])
+            )
+FeaturePlot(omFAP,reduction = "tsne", features = "EMP1",
+            cols =c("#CCCCCC", "#FF0A11","#9F0011"))
+
+
+omFAP@meta.data[which(omFAP@meta.data$orig.ident%in%"Emont et al., #3"),]
+
+######scFAP_tsne##################
+DimPlot(scFAP, reduction = "tsne",label = T)
+
+FeaturePlot(scFAP,reduction = "tsne",features = c("EMP1","PDGFRA","PDGFRB","DPP4","ICAM1"))
+dim(scFAP@meta.data)
+
+scFAP@meta.data[,17] <- "Middle_EMP1"
+scFAP@meta.data[names(scFAP@assays$RNA@data["EMP1",][scFAP@assays$RNA@data["EMP1",]>=log2(3)]),17] <- "High_EMP1"
+scFAP@meta.data[names(scFAP@assays$RNA@data["EMP1",][scFAP@assays$RNA@data["EMP1",]==0]),17] <- "Low_EMP1"
+
+dat <- data.frame()
+
+for (i in 0:20) {
+  dat[i+1,1] <-  length(scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%i&scFAP@meta.data$V17%in%"High_EMP1"),17])/dim(scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%i),])[1]
+  dat[i+1,2] <-  i
+}
+
+#http://192.168.78.17:8787/graphics/plot_zoom_png?width=585&height=459
+scFAP@meta.data[,17] <- "Low_EMP1"
+scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%dat[dat$V1>=0.20,2]),17] <- "High_EMP1"
+
+scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%c(7,11)),17] <- "Low_EMP1"
+scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%c(0,9,19,20,14,18,17,2,4,8)),17] <- "High_EMP1_Group1"
+#scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%c()),17] <- "High_EMP1_Group2"
+scFAP@meta.data[which(scFAP@meta.data$seurat_clusters%in%c(12,15,13,6,10,16,1,3,5)),17] <- "High_EMP1_Group2"
+
+DimPlot(scFAP,reduction = "tsne",group.by = "V17")
+
+Idents(scFAP) <- scFAP@meta.data$V17
+marker_scFAP <- FindAllMarkers(scFAP)
+
+
+DotPlot(scFAP,features = unique(marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(2)),7]))+ theme(axis.text.x = element_text(angle = 90, hjust = 1))
+
+marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group1"&marker_scFAP$avg_log2FC>log2(2)),]
+marker_scFAP[which(marker_scFAP$cluster%in%"Low_EMP1"&marker_scFAP$avg_log2FC>log2(2)),]
+setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group2"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%"Low_EMP1"&marker_scFAP$avg_log2FC>log2(1.5)),7])
+
+p <- DotPlot(scFAP,features = unique(c(setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group1"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("Low_EMP1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(1)),7]),
+                                  setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group2"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","Low_EMP1")&marker_scFAP$avg_log2FC>log2(1)),7]),
+                                  setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"Low_EMP1"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(1)),7])
+)))+ theme(axis.text.x = element_text(angle = 90, hjust = 1))
+p <- dcast(p$data, id ~ features.plot, value.var = "avg.exp")
+rownames(p) <- p$id
+p <- p[, -1]
+p <- scale(p)
+
+
+ord <- unique(c(names(sort(p["High_EMP1_Group1",setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group1"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("Low_EMP1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(1)),7])],decreasing = T)),
+  names(sort(p["High_EMP1_Group2",setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group2"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","Low_EMP1")&marker_scFAP$avg_log2FC>log2(1)),7])],decreasing = T)),
+  names(sort(p["Low_EMP1",setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"Low_EMP1"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(1)),7])],decreasing = T))        
+))
+
+p <- p[, ord]
+bk1 <- c(seq(min(p),0,by=0.01))
+bk2 <- c(seq(0.01,max(p),by=0.01))
+col.heatmap1 <- colorRampPalette(rev(brewer.pal(n = 11, name = "RdBu")[c(6,8:10)]))(length(bk1))
+col.heatmap2 <- colorRampPalette(rev(brewer.pal(n = 11, name = "RdBu")[c(2:4,6)]))(length(bk2))
+
+ pheatmap(p,show_colnames = F, #scale = "column",   
+  cluster_rows = TRUE,cluster_cols = F,color = c(col.heatmap1,col.heatmap2),breaks = c(bk1,bk2),
+  legend_breaks=seq(-1.2,1.2,0.6),border_color = NA)
+
+
+
+FeaturePlot(scFAP,reduction = "tsne",features = marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(3)),7])
+
+clu <- list(setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group1"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("Low_EMP1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(1)),7]),
+            setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"High_EMP1_Group2"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","Low_EMP1")&marker_scFAP$avg_log2FC>log2(1)),7]),
+            setdiff(marker_scFAP[which(marker_scFAP$cluster%in%"Low_EMP1"&marker_scFAP$avg_log2FC>log2(2)),7],marker_scFAP[which(marker_scFAP$cluster%in%c("High_EMP1_Group1","High_EMP1_Group2")&marker_scFAP$avg_log2FC>log2(1)),7])
+)
+name <- c("High_EMP1_Group1", "High_EMP1_Group2","Low_EMP1")
+for (i in 1:length(levels(marker_scFAP$cluster))) {
+  clusters <- clu[[i]]#list(c(marker_scFAP[which(marker_scFAP$avg_log2FC>log2(2)&marker_scFAP$cluster%in%levels(marker_scFAP$cluster)[i]),7]))#change cluster
+  scFAP <- AddModuleScore(object = scFAP, features = list(clusters),    ctrl = 100)
+  colnames(scFAP@meta.data)[17+i] <- name[i]#levels(marker_scFAP$cluster)[i]
+}
+FeaturePlot(scFAP,reduction = "tsne", features = name,
+            cols = rev(brewer.pal(11, "Spectral")[c(1:4,8:11)]))
+FeaturePlot(scFAP,reduction = "tsne", features = "EMP1",
+            cols =c("#CCCCCC", "#FF0A11","#9F0011"))
+scFAP@meta.data[which(scFAP@meta.data$orig.ident%in%c("Emont et al., #2","Emont et al., #1")),]
+
+
+######bulk RNAseq#############################################################
+mat <- read.csv(".../tpm.csv",row.names = 1)
+seqnote <- read.csv(".../seqnote.csv")
+sub_BMI <- na.omit(seqnote[which(seqnote$Classify%in%"Sub"),c(1,10)])
+sub_BMI$EMP1 <- as.numeric(mat["EMP1",sub_BMI$ID])
+
+list <- list(FAP_markergenes)
+
+a <- Matrix(0,nrow = 64,ncol = 5)
+rownames(a) <- colnames(mat)
+a <- as.data.frame(a)
+colnames(a) <- c("omFAP_High_EMP1_Group1","omFAP_High_EMP1_Group2","omFAP_High_EMP1_Group3","scFAP_High_EMP1_Group1","scFAP_High_EMP1_Group2")
+
+for (i in 1:5) {
+  score <- gsva(expr=as.matrix(mat),
+                gset.idx.list=list(list[[i]]),
+                kcdf="Gaussian" ,#"Gaussian" for logCPM,logRPKM,logTPM, "Poisson" for counts
+                verbose=T,
+                parallel.sz = 70)
+  a[,i] <- as.numeric(score)
+}
+rownames(seqnote) <- seqnote$ID
+seqnote[,15:19] <- a[seqnote$ID,]
+seqnote[,20] <- as.numeric(mat["EMP1",seqnote$ID])
+colnames(seqnote)[20] <- "EMP1"
+str <- c(7,10,13)
+
+ j=1
+sub <- na.omit(seqnote[which(seqnote$Classify%in%"Sub"),c(str[i],15:20)])
+res_Helicobacter <- corr.test(as.numeric(sub[,1]), as.numeric(sub[,1+j]),
+                              use = "pairwise", method = "spearman",
+                              adjust = "holm", alpha = 0.05)
+heatdot <- c()
+for (i in 1:3) {
+  sub <- na.omit(seqnote[which(seqnote$Classify%in%"Sub"),c(str[i],15:20)])
+  #sub <- sub[-which(rownames(sub)%in%c(paste0("S",31:37),paste0("S",39:41),paste0("S",43:45))),]
+  mes <- na.omit(seqnote[which(seqnote$Classify%in%"Mes"),c(str[i],15:20)])
+  for (j in 1:5) {
+    res_Helicobacter_sub <- corr.test(as.numeric(sub[,1]), as.numeric(sub[,1+j]),
+                                      use = "pairwise", method = "spearman",
+                                      adjust = "holm", alpha = 0.05)
+    tmp <- data.frame("scWAT",colnames(seqnote)[str[i]],colnames(sub)[1+j],res_Helicobacter_sub$p.adj,res_Helicobacter_sub$r)
+    colnames(tmp) <- c("tissue","clinical","group","fdr","Rs")
+    heatdot <- rbind(heatdot,tmp)
+    pdf(paste0(".../revise_scWAT_",colnames(sub)[1],"_vs_",colnames(sub)[1+j],".pdf"), width = 4, height = 3)
+    p <- ggplot(sub, aes(x = get(colnames(sub)[1]), y = get(colnames(sub)[1+j]))) +
+      geom_point(size = 1.2, colour = "#E9787A") +
+      geom_smooth(method = lm, size = 1.5, color = "#FF8955") +
+      # stat_density2d(aes(colour = ..level..), size = 1, alpha = 0.33) +
+      scale_color_gradient(low = '#4F94CD85', high = '#A52A2A85') +
+      # xlim(5, 20) +
+      ggtitle("scWAT") +xlab(colnames(sub)[1])+ylab(colnames(sub)[1+j])+
+      annotate("text", x = as.numeric(quantile(as.numeric(sub[,1]))[2]),y = as.numeric(quantile(as.numeric(sub[,1+j]))[2]), colour = 1,
+               label = paste0("Rs=",round(res_Helicobacter_sub$r, 2),
+                              "\nP=",format.pval(res_Helicobacter_sub$p.adj, 2))) +
+      theme_classic()+ theme(
+        panel.border = element_rect(color = "black", fill = NA, size = 1)  
+      )
+    print(p)
+    dev.off()
+    
+    res_Helicobacter_mes <- corr.test(as.numeric(mes[,1]), as.numeric(mes[,1+j]),
+                                      use = "pairwise", method = "spearman",
+                                      adjust = "holm", alpha = 0.05)
+    tmp <- data.frame("omWAT",colnames(seqnote)[str[i]],colnames(mes)[1+j],res_Helicobacter_mes$p.adj,res_Helicobacter_mes$r)
+    colnames(tmp) <- c("tissue","clinical","group","fdr","Rs")
+    heatdot <- rbind(heatdot,tmp)
+    pdf(paste0(".../omWAT_",colnames(mes)[1],"_vs_",colnames(mes)[1+j],".pdf"), width = 4, height = 3)
+    p <- ggplot(mes, aes(x = get(colnames(mes)[1]), y = get(colnames(mes)[1+j]))) +
+      geom_point(size = 1.2, colour = "#E9787A") +
+      geom_smooth(method = lm, size = 1.5, color = "#FF8955") +
+      # stat_density2d(aes(colour = ..level..), size = 1, alpha = 0.33) +
+      scale_color_gradient(low = '#4F94CD85', high = '#A52A2A85') +
+      # xlim(5, 20) +
+      ggtitle("omWAT") +xlab(colnames(mes)[1])+ylab(colnames(mes)[1+j])+
+      annotate("text", x = as.numeric(quantile(as.numeric(mes[,1]))[2]),y = as.numeric(quantile(as.numeric(mes[,1+j]))[2]), colour = 1,
+               label = paste0("Rs=",round(res_Helicobacter_mes$r, 2),
+                              "\nP=",format.pval(res_Helicobacter_mes$p.adj, 2))) +
+      theme_classic()+ theme(
+        panel.border = element_rect(color = "black", fill = NA, size = 1)  
+      )
+    print(p)
+    dev.off()
+  }
+}
+
+heatdot <- heatdot[c(2,4,6,7,9,
+          12,14,16,17,19,
+          22,24,26,27,29),]
+heatdot <- heatdot[which(heatdot$clinical%in%"BMI"),]
+heatdot$logFDR <- -log10(heatdot$fdr)
+#heatdot$clinical <- factor(heatdot$clinical,c("WHR","BMI","Age"))
+
+p <- ggplot(heatdot, aes(x = group, y = tissue)) +
+  geom_point(aes(size = logFDR, color = Rs)) +
+  geom_point(
+    data = subset(heatdot, fdr < 0.05),
+    aes(size = logFDR),
+    shape = 21, color = "black", fill = NA, stroke = 1.2
+  ) +
+  scale_size_continuous(name = "-log10(FDR)", range = c(3,10)) +
+  scale_color_gradientn(
+    colours = rev(brewer.pal(n = 11, name = "RdBu")[c(1:7,7:11)]), 
+    name = "Rs",
+    limits = c(-0.7, 0.7) 
+  )  +
+  #theme_classic() +
+  theme(
+    axis.text.x = element_text(angle = 90, hjust = 1, vjust = 1),
+    axis.title = element_blank()
+  )+
+  ggtitle("Correlation BMI plot")
+p
